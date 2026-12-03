@@ -1,3 +1,5 @@
+import type { ReceiptLedger } from '../domain/receipts'
+
 export type InputValue = string | number
 export type Field = { key: string; label: string; type: 'number' | 'text' | 'select'; unit?: string; min?: number; max?: number; step?: number; options?: string[] }
 export type Item = { id: string; name: string; group: string; values: Record<string, InputValue>; note: string }
@@ -13,4 +15,4 @@ export type Parameters = Record<string, InputValue>
 export type Role = 'operator' | 'reviewer' | 'reader'
 export type Snapshot = { id: string; at: string; scenario: string; parameters: Parameters; inputs: string[]; result: Result }
 export type Handoff = { runId: string; at: string; note: string }
-export type State = { items: Item[]; runs: Snapshot[]; handoffs: Handoff[]; role: Role }
+export type State = { items: Item[]; runs: Snapshot[]; handoffs: Handoff[]; role: Role; ledger: ReceiptLedger }

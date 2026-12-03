@@ -1,48 +1,62 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { exportHandoff } from '../core/exports'
-import { meta, rowTime } from '../core/workspace'
-import { useWorkspace, workspace } from '../store'
-import ResultPanel from '../components/ResultPanel.vue'
 import SectionHead from '../components/SectionHead.vue'
+import HandoffMerge from '../components/handoff/HandoffMerge.vue'
+import HandoffAccounts from '../components/handoff/HandoffAccounts.vue'
+import HandoffReview from '../components/handoff/HandoffReview.vue'
+import HandoffSign from '../components/handoff/HandoffSign.vue'
+import { useWorkspace } from '../store'
+import { reconcile } from '../domain/receipts'
 
+type TabKey = 'merge' | 'accounts' | 'review' | 'sign'
 const app = useWorkspace()
-const selected = ref('')
-const note = ref('')
-const error = ref('')
-const run = computed(() => app.state.runs.find(row => row.id === selected.value) ?? app.state.runs[0])
-const signed = computed(() => app.state.handoffs.find(item => item.runId === run.value?.id))
-function choose(id: string) {
-  selected.value = id
-  note.value = ''
-  error.value = ''
+const tab = ref<TabKey>('merge')
+const tabs: { key: TabKey; label: string; testId: string }[] = [
+  { key: 'merge', label: '回单合并', testId: 'tab-merge' },
+  { key: 'accounts', label: '记工台账', testId: 'tab-accounts' },
+  { key: 'review', label: '复核补切', testId: 'tab-review' },
+  { key: 'sign', label: '演算签发', testId: 'tab-sign' },
+]
+const alertCount = computed(() => {
+  const summary = reconcile(app.state.ledger).summary
+  return summary.suspended + summary.paused
+})
+function navigate(key: string) {
+  if (tabs.some(item => item.key === key)) tab.value = key as TabKey
 }
 </script>
 
 <template>
   <main>
-    <SectionHead :title="meta.modules[3]" hint="检查输入快照和演算结论，签发并导出交接凭证。" />
-    <div v-if="run" class="work-grid">
-      <div class="result-stack">
-        <section class="panel"><h2>演算历史</h2><div class="run-list">
-          <button v-for="row in app.state.runs" :key="row.id" class="run-choice" :aria-pressed="run.id === row.id" @click="choose(row.id)">
-            <strong>{{ row.scenario }}</strong><small>{{ rowTime(row.at) }} · {{ row.inputs.length }} 条输入</small>
-          </button>
-        </div></section>
-        <section class="panel">
-          <div class="actions"><h2>交接凭证</h2><StatusPill :tone="signed ? 'good' : 'neutral'">{{ signed ? '已签发' : '待签发' }}</StatusPill></div>
-          <p v-if="signed" class="signed-note">{{ signed.note }}<br /><small>{{ rowTime(signed.at) }}</small></p>
-          <label v-else class="field"><span>交接说明</span><textarea v-model="note" rows="3" :disabled="app.state.role !== 'reviewer'" /></label>
-          <div class="actions action-row">
-            <AppButton v-if="!signed" primary :disabled="app.state.role !== 'reviewer'" @click="error = workspace.sign(run.id, note)">{{ meta.handoff }}</AppButton>
-            <AppButton :disabled="!signed || app.state.role === 'reader'" @click="exportHandoff(run, signed)">导出凭证</AppButton>
-          </div>
-          <p v-if="error" class="feedback" role="alert">{{ error }}</p>
-          <p v-if="!signed && app.state.role !== 'reviewer'">请切换到复核员签发。</p>
-        </section>
-      </div>
-      <ResultPanel :result="run.result" />
-    </div>
-    <section v-else class="empty">暂无结果。<RouterLink class="app-link" to="/workbench">前往{{ meta.modules[2] }}</RouterLink></section>
+    <SectionHead
+      title="锯房交接"
+      hint="两个锯台各自离线记回单，交班到本页合并：同一张回单重试导入不重复计件，零件按当初签发的单分别记工；同件合格与报废并存即挂起等复核，其余零件照常记完工；复核确认报废才发补切，补切领走后又来相反回单则留存领工记录并暂停结算，复核后原件与补切件合计最多算一件合格。"
+    >
+      <StatusPill :tone="alertCount ? 'warn' : 'good'" data-testid="handoff-alert">
+        {{ alertCount ? `${alertCount} 件挂起 / 暂停待复核` : '回单结算无挂起' }}
+      </StatusPill>
+    </SectionHead>
+
+    <nav class="handoff-tabs" role="tablist" aria-label="锯房交接分区">
+      <button
+        v-for="item in tabs"
+        :key="item.key"
+        role="tab"
+        type="button"
+        :aria-selected="tab === item.key"
+        class="tab"
+        :class="{ active: tab === item.key }"
+        :data-testid="item.testId"
+        @click="tab = item.key"
+      >
+        {{ item.label }}
+        <span v-if="item.key === 'review' && alertCount" class="tab-badge" data-testid="review-badge">{{ alertCount }}</span>
+      </button>
+    </nav>
+
+    <HandoffMerge v-if="tab === 'merge'" @navigate="navigate" />
+    <HandoffAccounts v-else-if="tab === 'accounts'" />
+    <HandoffReview v-else-if="tab === 'review'" />
+    <HandoffSign v-else />
   </main>
 </template>

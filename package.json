@@ -7,6 +7,7 @@
     "dev": "vite",
     "check": "vue-tsc --noEmit",
     "build": "npm run check && vite build",
+    "test": "node --test --experimental-strip-types tests/receipts.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {
